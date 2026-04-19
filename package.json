@@ -1,0 +1,27 @@
+{
+  "name": "iron-dome",
+  "version": "1.0.0",
+  "description": "WhatsApp auto-block + report daemon for unknown senders",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "pm2-start": "pm2 start ecosystem.config.js",
+    "pm2-stop": "pm2 stop iron-dome",
+    "pm2-restart": "pm2 restart iron-dome",
+    "pm2-logs": "pm2 logs iron-dome",
+    "pm2-startup": "pm2 startup && pm2 save"
+  },
+  "keywords": ["whatsapp", "auto-block", "daemon"],
+  "author": "Ihab",
+  "license": "MIT",
+  "dependencies": {
+    "whatsapp-web.js": "^1.26.7",
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "pm2": "^5.3.0"
+  }
+}

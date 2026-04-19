@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iron Dome Dashboard</title>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.prod.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #eee;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+      border-bottom: 2px solid #0f3460;
+      padding-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 5px;
+      background: linear-gradient(135deg, #e94560 0%, #ff6b6b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .status {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 15px;
+    }
+
+    .stat {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 12px 24px;
+      border-radius: 8px;
+      border: 1px solid rgba(233, 69, 96, 0.3);
+    }
+
+    .stat-label {
+      font-size: 0.85rem;
+      color: #aaa;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .stat-value {
+      font-size: 2rem;
+      font-weight: bold;
+      color: #e94560;
+      margin-top: 5px;
+    }
+
+    .feed {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(233, 69, 96, 0.2);
+      border-radius: 12px;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .feed-header {
+      padding: 20px;
+      background: rgba(233, 69, 96, 0.1);
+      border-bottom: 1px solid rgba(233, 69, 96, 0.2);
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+
+    .feed-items {
+      max-height: 600px;
+      overflow-y: auto;
+    }
+
+    .feed-item {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.2s;
+    }
+
+    .feed-item:hover {
+      background: rgba(233, 69, 96, 0.05);
+    }
+
+    .feed-item.whitelisted {
+      opacity: 0.5;
+      background: rgba(76, 175, 80, 0.05);
+    }
+
+    .item-left {
+      flex: 1;
+    }
+
+    .item-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .item-number {
+      font-weight: 600;
+      color: #e94560;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+    }
+
+    .item-name {
+      color: #ccc;
+      font-size: 0.95rem;
+    }
+
+    .item-timestamp {
+      font-size: 0.75rem;
+      color: #888;
+      margin-left: auto;
+    }
+
+    .item-preview {
+      font-size: 0.85rem;
+      color: #999;
+      margin-top: 4px;
+      font-style: italic;
+      max-width: 500px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-actions {
+      display: flex;
+      gap: 8px;
+      margin-left: 20px;
+    }
+
+    .btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-weight: 500;
+    }
+
+    .btn-whitelist {
+      background: #4caf50;
+      color: white;
+    }
+
+    .btn-whitelist:hover {
+      background: #45a049;
+      transform: scale(1.05);
+    }
+
+    .btn-whitelist:disabled {
+      background: #666;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .empty {
+      padding: 40px;
+      text-align: center;
+      color: #666;
+    }
+
+    .empty-icon {
+      font-size: 3rem;
+      margin-bottom: 10px;
+    }
+
+    .status-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4caf50;
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+
+    .status-indicator.offline {
+      background: #f44336;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .feed-item.new {
+      animation: slideIn 0.3s ease;
+    }
+
+    /* Scrollbar styling */
+    .feed-items::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .feed-items::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .feed-items::-webkit-scrollbar-thumb {
+      background: rgba(233, 69, 96, 0.3);
+      border-radius: 4px;
+    }
+
+    .feed-items::-webkit-scrollbar-thumb:hover {
+      background: rgba(233, 69, 96, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🛡️ Iron Dome</h1>
+      <p>WhatsApp Auto-Block Dashboard</p>
+      <div class="status">
+        <div class="stat">
+          <div class="stat-label">Total Blocked</div>
+          <div class="stat-value" id="totalCount">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><span class="status-indicator" id="statusIndicator"></span>Status</div>
+          <div class="stat-value" id="status" style="font-size: 1rem; color: #4caf50;">Connected</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="feed">
+      <div class="feed-header">Live Intercept Feed</div>
+      <div class="feed-items" id="feedItems">
+        <div class="empty">
+          <div class="empty-icon">⏳</div>
+          <p>Waiting for blocked messages...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    let intercepts = [];
+
+    // Socket.io events
+    socket.on('connect', () => {
+      console.log('[Connected to server]');
+      updateStatus(true);
+    });
+
+    socket.on('disconnect', () => {
+      console.log('[Disconnected from server]');
+      updateStatus(false);
+    });
+
+    socket.on('init', (data) => {
+      intercepts = data.intercepts || [];
+      updateUI();
+    });
+
+    socket.on('new_intercept', (intercept) => {
+      intercepts.unshift(intercept);
+      updateUI();
+    });
+
+    socket.on('whitelisted', (data) => {
+      const item = intercepts.find(i => i.number === data.number);
+      if (item) {
+        item.whitelisted = true;
+        updateUI();
+      }
+    });
+
+    function updateStatus(connected) {
+      const indicator = document.getElementById('statusIndicator');
+      const status = document.getElementById('status');
+
+      if (connected) {
+        indicator.classList.remove('offline');
+        status.textContent = 'Connected';
+        status.style.color = '#4caf50';
+      } else {
+        indicator.classList.add('offline');
+        status.textContent = 'Offline';
+        status.style.color = '#f44336';
+      }
+    }
+
+    function updateUI() {
+      const feedItems = document.getElementById('feedItems');
+      const totalCount = document.getElementById('totalCount');
+
+      totalCount.textContent = intercepts.length;
+
+      if (intercepts.length === 0) {
+        feedItems.innerHTML = `
+          <div class="empty">
+            <div class="empty-icon">⏳</div>
+            <p>Waiting for blocked messages...</p>
+          </div>
+        `;
+        return;
+      }
+
+      feedItems.innerHTML = intercepts.map((item, idx) => {
+        const timestamp = new Date(item.timestamp).toLocaleTimeString();
+        const isWhitelisted = item.whitelisted ? 'whitelisted' : '';
+
+        return `
+          <div class="feed-item ${isWhitelisted}" data-index="${idx}">
+            <div class="item-left">
+              <div class="item-header">
+                <span class="item-number">${item.number}</span>
+                <span class="item-name">${escapeHtml(item.displayName)}</span>
+                <span class="item-timestamp">${timestamp}</span>
+              </div>
+              <div class="item-preview">"${escapeHtml(item.messagePreview)}"</div>
+            </div>
+            <div class="item-actions">
+              <button class="btn btn-whitelist" onclick="whitelist('${item.number}', ${idx})" ${item.whitelisted ? 'disabled' : ''}>
+                ${item.whitelisted ? '✓ Whitelisted' : 'Whitelist'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function whitelist(number, index) {
+      const btn = event.target;
+      btn.disabled = true;
+      btn.textContent = 'Whitelisting...';
+
+      fetch(`/api/whitelist/${number}`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+          if (data.success) {
+            btn.textContent = '✓ Whitelisted';
+            intercepts[index].whitelisted = true;
+            updateUI();
+          } else {
+            btn.disabled = false;
+            btn.textContent = 'Whitelist';
+            alert('Error: ' + data.error);
+          }
+        })
+        .catch(e => {
+          btn.disabled = false;
+          btn.textContent = 'Whitelist';
+          alert('Error: ' + e.message);
+        });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    updateUI();
+  </script>
+</body>
+</html>
